@@ -1,0 +1,121 @@
+# ============================================================
+# Redis High Availability Replica Set
+# Architecture: 1 Master + 2 Slaves (Replicas)
+# Network: Custom bridge with static IPs
+#
+# Node IPs:
+#   redis-master  → 172.21.0.10
+#   redis-slave1  → 172.21.0.11
+#   redis-slave2  → 172.21.0.12
+# ============================================================
+
+networks:
+  redis-cluster-net:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.21.0.0/16
+          gateway: 172.21.0.1
+
+volumes:
+  redis-master-data:
+  redis-slave1-data:
+  redis-slave2-data:
+
+services:
+  redis-master:
+    image: redis:7.2
+    container_name: redis-master
+    hostname: redis-master
+    restart: unless-stopped
+    command: 
+      redis-server /usr/local/etc/redis/redis.conf
+      --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - redis-master-data:/data
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      redis-cluster-net:
+        ipv4_address: 172.21.0.10
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  redis-slave1:
+    image: redis:7.2
+    container_name: redis-slave1
+    hostname: redis-slave1
+    restart: unless-stopped
+    command: 
+      redis-server /usr/local/etc/redis/redis.conf
+      --replicaof redis-master 6379
+      --masterauth ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - redis-slave1-data:/data
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      redis-cluster-net:
+        ipv4_address: 172.21.0.11
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  redis-slave2:
+    image: redis:7.2
+    container_name: redis-slave2
+    hostname: redis-slave2
+    restart: unless-stopped
+    command: 
+      redis-server /usr/local/etc/redis/redis.conf
+      --replicaof redis-master 6379
+      --masterauth ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - redis-slave2-data:/data
+      - ./redis.conf:/usr/local/etc/redis/redis.conf:ro
+    networks:
+      redis-cluster-net:
+        ipv4_address: 172.21.0.12
+    depends_on:
+      redis-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
